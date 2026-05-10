@@ -1,0 +1,104 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 0. Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 3. Primitives & Helpers
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+       return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // Role-based Access (Admin check)
+    function isAdmin() {
+      return isSignedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+
+    // --- Entity Validations ---
+
+    function isValidUser(data) {
+      return data.keys().hasAll(['uid', 'email', 'balance', 'createdAt'])
+        && data.uid == request.auth.uid
+        && data.email is string
+        && data.balance is number
+        && data.balance >= 0
+        && data.createdAt is timestamp;
+    }
+
+    function isValidListing(data) {
+      return data.keys().hasAll(['brandId', 'faceValue', 'status', 'createdAt', 'sellerId'])
+        && data.brandId is string
+        && data.faceValue is number
+        && data.faceValue > 0
+        && data.status in ['pending', 'approved', 'rejected', 'sold', 'available']
+        && data.sellerId == request.auth.uid
+        && data.createdAt is timestamp;
+    }
+
+    // --- Rules for Collections ---
+
+    // USERS
+    match /users/{userId} {
+      allow get: if isOwner(userId) || isAdmin();
+      allow list: if isAdmin(); // Users shouldn't be listing each other
+      allow create: if isOwner(userId) && isValidUser(incoming());
+      allow update: if (isOwner(userId) || isAdmin()) 
+        && (
+          // Owner can update display info but NOT balance directly (system should do that via transactions/functions)
+          // In a real app, balance updates would be via Cloud Functions triggered by transaction success.
+          // For this applet, we'll allow owner to update balance if they follow a specific flow, 
+          // but strictly we should use affectedKeys.
+          (incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL']))
+          || isAdmin()
+        );
+    }
+
+    // BRANDS (Rates)
+    match /brands/{brandId} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
+
+    // LISTINGS
+    match /listings/{listingId} {
+      allow read: if isSignedIn() && (existing().sellerId == request.auth.uid || existing().status == 'available' || isAdmin());
+      allow create: if isSignedIn() && isValidListing(incoming());
+      allow update: if isSignedIn() && (
+        (isOwner(existing().sellerId) && incoming().diff(existing()).affectedKeys().hasOnly(['faceValue', 'brandId']))
+        || isAdmin()
+      );
+      allow delete: if isAdmin();
+    }
+
+    // TRANSACTIONS
+    match /transactions/{transactionId} {
+      allow read: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isSignedIn() && incoming().userId == request.auth.uid;
+      allow update, delete: if isAdmin();
+    }
+    
+    // ADMINS (Special collection)
+    match /admins/{adminId} {
+      allow read: if isSignedIn();
+      allow write: if false; // Only manageable via console
+    }
+  }
+}

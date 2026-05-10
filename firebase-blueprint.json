@@ -1,0 +1,87 @@
+{
+  "entities": {
+    "User": {
+      "title": "User Profile",
+      "description": "Public and private user information",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "email": { "type": "string" },
+        "displayName": { "type": "string" },
+        "photoURL": { "type": "string" },
+        "balance": { "type": "number", "description": "Wallet balance in local currency" },
+        "isAdmin": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "balance", "createdAt"]
+    },
+    "GiftCardBrand": {
+      "title": "Gift Card Brand",
+      "description": "Available gift card brands and their rates",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "icon": { "type": "string" },
+        "buyRate": { "type": "number", "description": "Rate at which users can buy cards" },
+        "sellRate": { "type": "number", "description": "Rate at which users can sell cards" },
+        "isActive": { "type": "boolean" }
+      },
+      "required": ["name", "buyRate", "sellRate"]
+    },
+    "GiftCardListing": {
+      "title": "Gift Card Listing",
+      "description": "A gift card offered for sale by a user or available in inventory",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "brandId": { "type": "string" },
+        "brandName": { "type": "string" },
+        "faceValue": { "type": "number", "description": "The amount on the card" },
+        "currency": { "type": "string" },
+        "price": { "type": "number", "description": "Calculated price based on rate" },
+        "type": { "type": "string", "enum": ["sell_request", "inventory"] },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected", "sold", "available"] },
+        "sellerId": { "type": "string" },
+        "cardCode": { "type": "string", "description": "Encrypted or sensitive code" },
+        "cardPin": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["brandId", "faceValue", "status", "createdAt"]
+    },
+    "Transaction": {
+      "title": "Transaction History",
+      "description": "Record of financial actions",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "userId": { "type": "string" },
+        "amount": { "type": "number" },
+        "type": { "type": "string", "enum": ["buy", "sell", "deposit", "withdrawal"] },
+        "description": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending", "completed", "failed"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "amount", "type", "status", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": "User",
+      "description": "User profiles"
+    },
+    "/brands/{brandId}": {
+      "schema": "GiftCardBrand",
+      "description": "Configurable rates for card types"
+    },
+    "/listings/{listingId}": {
+      "schema": "GiftCardListing",
+      "description": "Individual gift card listings"
+    },
+    "/transactions/{transactionId}": {
+      "schema": "Transaction",
+      "description": "User transaction history"
+    }
+  }
+}
